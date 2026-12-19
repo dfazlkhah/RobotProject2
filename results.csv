@@ -1,0 +1,2 @@
+algorithm,cost,visited,avg_time_ms,walls,grid
+A*,90,279,0.365422,73,20
