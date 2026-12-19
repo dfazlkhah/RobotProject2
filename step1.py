@@ -13,7 +13,10 @@ print("TEST VERSION 15 - UI layout fix")
 
 app = Ursina()
 
-window.color = color.hsv(220, 0.06, 0.90)
+window.color = color.hsv(225, 0.65, 0.07)
+window.fps_counter.enabled = False
+window.entity_counter.enabled = False
+window.collider_counter.enabled = False
 
 GRID_SIZE = 20
 START = (0, 0)
@@ -64,18 +67,17 @@ def get_risk_map():
     return _risk_cache["map"]
 
 # ---------- رنگ‌ها ----------
-COLOR_START = color.hsv(130, 0.7, 0.85)
-COLOR_GOAL = color.hsv(130, 0.8, 0.8)
-COLOR_VISITED = color.hsv(205, 0.35, 0.95)
-COLOR_PATH = color.hsv(255, 0.45, 0.95)
-COLOR_WALL = color.hsv(0, 0, 0.50)
-COLOR_WALL_TOP = color.hsv(0, 0, 0.66)
-COLOR_UNSTABLE = color.hsv(12, 0.80, 0.80)
-COLOR_UNSTABLE_TOP = color.hsv(35, 0.90, 1.0)
-COLOR_DOT = color.hsv(250, 0.6, 1.0)
-COLOR_MUD = color.hsv(28, 0.65, 0.45)
-COLOR_MUD_VISITED = color.hsv(28, 0.4, 0.65)
-
+COLOR_START = color.hsv(150, 0.8, 0.9)
+COLOR_GOAL = color.hsv(150, 0.9, 0.9)
+COLOR_VISITED = color.hsv(200, 0.6, 0.55)
+COLOR_PATH = color.hsv(175, 0.9, 1.0)
+COLOR_WALL = color.hsv(220, 0.5, 0.28)
+COLOR_WALL_TOP = color.hsv(190, 0.85, 0.95)
+COLOR_UNSTABLE = color.hsv(10, 0.85, 0.55)
+COLOR_UNSTABLE_TOP = color.hsv(25, 0.95, 1.0)
+COLOR_DOT = color.hsv(175, 0.5, 1.0)
+COLOR_MUD = color.hsv(30, 0.6, 0.35)
+COLOR_MUD_VISITED = color.hsv(30, 0.5, 0.55)
 RACE_COLORS = {
     "BFS": color.hsv(215, 0.85, 1.0),
     "Dijkstra": color.hsv(130, 0.8, 0.8),
@@ -100,13 +102,13 @@ def base_color(cell):
     if show_risk:
         risk = get_risk_map().get(cell, 0)
         if risk > 0:
-            return color.hsv(15, min(0.75, 0.12 + 0.22 * risk), 0.95)
+            return color.hsv(350, 0.85, min(0.75, 0.25 + 0.12 * risk))
     if (x + z) % 2 == 0:
-        return color.hsv(30, 0.04, 0.84)
-    return color.hsv(30, 0.04, 0.78)
+        return color.hsv(220, 0.55, 0.16)
+    return color.hsv(220, 0.55, 0.20)
 # ---------- زمین ----------
 span = GRID_SIZE + 1.4
-base_plate = Entity(model='cube', color=color.hsv(0, 0, 0.60),
+base_plate = Entity(model='cube', color=color.hsv(220, 0.6, 0.10),
                     position=(CENTER.x, -0.25, CENTER.z), scale=(span, 0.3, span))
 
 tiles = {}
