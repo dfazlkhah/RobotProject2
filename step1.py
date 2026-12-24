@@ -13,7 +13,7 @@ print("TEST VERSION 15 - UI layout fix")
 
 app = Ursina()
 
-window.color = color.hsv(225, 0.65, 0.07)
+window.color = color.hsv(28, 0.18, 0.30)
 window.fps_counter.enabled = False
 window.entity_counter.enabled = False
 window.collider_counter.enabled = False
@@ -67,17 +67,17 @@ def get_risk_map():
     return _risk_cache["map"]
 
 # ---------- رنگ‌ها ----------
-COLOR_START = color.hsv(150, 0.8, 0.9)
-COLOR_GOAL = color.hsv(150, 0.9, 0.9)
-COLOR_VISITED = color.hsv(200, 0.6, 0.55)
-COLOR_PATH = color.hsv(175, 0.9, 1.0)
-COLOR_WALL = color.hsv(220, 0.5, 0.28)
-COLOR_WALL_TOP = color.hsv(190, 0.85, 0.95)
-COLOR_UNSTABLE = color.hsv(10, 0.85, 0.55)
-COLOR_UNSTABLE_TOP = color.hsv(25, 0.95, 1.0)
-COLOR_DOT = color.hsv(175, 0.5, 1.0)
-COLOR_MUD = color.hsv(30, 0.6, 0.35)
-COLOR_MUD_VISITED = color.hsv(30, 0.5, 0.55)
+COLOR_START = color.hsv(130, 0.7, 0.7)
+COLOR_GOAL = color.hsv(130, 0.8, 0.75)
+COLOR_VISITED = color.hsv(205, 0.45, 0.85)
+COLOR_PATH = color.hsv(50, 0.9, 1.0)
+COLOR_WALL = color.hsv(20, 0.15, 0.20)
+COLOR_WALL_TOP = color.hsv(25, 0.15, 0.30)
+COLOR_UNSTABLE = color.hsv(10, 0.75, 0.55)
+COLOR_UNSTABLE_TOP = color.hsv(25, 0.9, 0.95)
+COLOR_DOT = color.hsv(50, 0.6, 1.0)
+COLOR_MUD = color.hsv(25, 0.65, 0.32)
+COLOR_MUD_VISITED = color.hsv(28, 0.5, 0.55)
 RACE_COLORS = {
     "BFS": color.hsv(215, 0.85, 1.0),
     "Dijkstra": color.hsv(130, 0.8, 0.8),
@@ -102,13 +102,13 @@ def base_color(cell):
     if show_risk:
         risk = get_risk_map().get(cell, 0)
         if risk > 0:
-            return color.hsv(350, 0.85, min(0.75, 0.25 + 0.12 * risk))
+            return color.hsv(8, min(0.85, 0.25 + 0.2 * risk), 0.85)
     if (x + z) % 2 == 0:
-        return color.hsv(220, 0.55, 0.16)
-    return color.hsv(220, 0.55, 0.20)
+        return color.hsv(35, 0.1, 0.55)
+    return color.hsv(35, 0.1, 0.50)
 # ---------- زمین ----------
 span = GRID_SIZE + 1.4
-base_plate = Entity(model='cube', color=color.hsv(220, 0.6, 0.10),
+base_plate = Entity(model='cube', color=color.hsv(30, 0.2, 0.25),
                     position=(CENTER.x, -0.25, CENTER.z), scale=(span, 0.3, span))
 
 tiles = {}
@@ -179,30 +179,84 @@ pin_dot = Entity(parent=goal_marker, model='sphere', color=color.white,
 pin_tail = Entity(parent=goal_marker, model='cube', color=color.hsv(130, 0.9, 0.75),
                   position=(0, 0.95, 0), scale=(0.12, 0.35, 0.12))
 
-# ---------- ساخت ربات ----------
+# ---------- ساخت ربات (مدل سه‌بعدی) ----------
+from panda3d.core import ColorScaleAttrib, MaterialAttrib
+from ursina.shaders import basic_lighting_shader
+
+ROBOT_SCALE = 1    # اگر ربات بزرگ یا کوچک بود، این عدد را عوض کن
+ROBOT_YAW = 180        # اگر ربات رو به عقب راه می‌رفت، این را 180 کن
+
+R_BLACK = color.hsv(0, 0, 0.10)
+R_DARK = color.hsv(220, 0.3, 0.22)
+R_TEAL = color.hsv(165, 0.8, 0.75)
+R_CYAN = color.hsv(185, 0.5, 0.95)
+
+def tint_robot(m):
+    for n in m.model.find_all_matches('**/hip_*_mesh'):
+        n.set_color_scale(R_BLACK)
+    for n in m.model.find_all_matches('**/shin_*_mesh'):
+        n.set_color_scale(R_DARK)
+    table = {'glass': R_BLACK, 'lens': R_BLACK,
+             'lidar_emissive': R_TEAL, 'status_emissive': R_CYAN}
+    for n in m.model.find_all_matches('**/+GeomNode'):
+        gn = n.node()
+        for i in range(gn.get_num_geoms()):
+            st = gn.get_geom_state(i)
+            attr = st.get_attrib(MaterialAttrib.get_class_slot())
+            if attr is None or attr.get_material() is None:
+                continue
+            name = attr.get_material().get_name()
+            if name in table:
+                gn.set_geom_state(i, st.set_attrib(ColorScaleAttrib.make(table[name])))
+                LEG_SWING = 22     # زاویه‌ی تاب خوردن ران (درجه)
+KNEE_BEND = 30     # زاویه‌ی خم شدن زانو (درجه)
+LEG_SWING = 22     # زاویه‌ی تاب خوردن ران (درجه)
+KNEE_BEND = 30     # زاویه‌ی خم شدن زانو (درجه)
+
+def setup_legs(m, r):
+    r.legs = []
+    for name, ph in (('FL', 0.0), ('RR', 0.0), ('FR', math.pi), ('RL', math.pi)):
+        thigh = m.model.find('**/thigh_' + name)
+        shin = m.model.find('**/shin_' + name)
+        if not thigh.is_empty() and not shin.is_empty():
+            r.legs.append((thigh, shin, ph))
+    r.walk_phase = 0.0
+    r.walk_amp = 0.0
+    r.last_pos = Vec3(r.x, r.y, r.z)
+    print("legs found:", len(r.legs))
+
+def animate_legs(r):
+    if not hasattr(r, 'legs'):
+        return
+    pos = Vec3(r.x, r.y, r.z)
+    moved = (pos - r.last_pos).length()
+    r.last_pos = pos
+    moving = moved > 0.0005
+    r.walk_amp += ((1.0 if moving else 0.0) - r.walk_amp) * min(1.0, time.dt * 10)
+    if moving:
+        r.walk_phase += moved * 8
+    for thigh, shin, ph in r.legs:
+        s = math.sin(r.walk_phase + ph)
+        thigh.set_p(LEG_SWING * r.walk_amp * s)
+        shin.set_p(-KNEE_BEND * r.walk_amp * max(0.0, math.cos(r.walk_phase + ph)))
+
 def make_robot(led_color, start_cell):
     r = Entity(position=(start_cell[0], 0.1, start_cell[1]))
     root = Entity(parent=r)
-    Entity(parent=root, model='cube', color=color.hsv(0, 0, 0.95),
-           position=(0, 0.32, 0), scale=(0.55, 0.28, 0.75))
-    Entity(parent=root, model='cube', color=color.hsv(0, 0, 0.85),
-           position=(0, 0.50, -0.05), scale=(0.45, 0.10, 0.55))
-    Entity(parent=root, model='cube', color=led_color,
-           position=(0, 0.34, 0.38), scale=(0.35, 0.05, 0.02))
-    Entity(parent=root, model='cube', color=led_color,
-           position=(0, 0.58, -0.05), scale=(0.47, 0.03, 0.57))
-    Entity(parent=root, model='cube', color=color.hsv(0, 0, 0.2),
-           position=(0, 0.60, -0.05), scale=(0.12, 0.08, 0.12))
-    lid = Entity(parent=root, model='sphere', color=color.hsv(0, 0, 0.12),
-                 position=(0, 0.70, -0.05), scale=(0.22, 0.14, 0.22))
-    for wx in (-0.32, 0.32):
-        for wz in (-0.25, 0.25):
-            Entity(parent=root, model='cube', color=color.hsv(0, 0, 0.12),
-                   position=(wx, 0.14, wz), scale=(0.12, 0.26, 0.26))
+    m = Entity(parent=root, model='robot.glb', scale=ROBOT_SCALE, rotation_y=ROBOT_YAW)
+    cube = m.model.find('**/Cube')
+    if not cube.is_empty():
+        cube.remove_node()
+    m.shader = basic_lighting_shader
+    tint_robot(m)
+    setup_legs(m, r)
+    # یک چراغ کوچک رنگی روی ربات، برای تشخیص ربات‌ها در حالت Race
+    Entity(parent=root, model='sphere', color=led_color,
+           position=(0, 0.5, -0.1), scale=0.1)
+    lid = Entity(parent=root)
     return r, root, lid
 
 robot, model_root, lidar = make_robot(color.hsv(190, 0.8, 1.0), START)
-
 # ---------- دوربین مداری ----------
 cam_yaw = 0.0
 cam_pitch = 55.0
@@ -959,6 +1013,9 @@ def update():
     goal_marker.rotation_y += 40 * time.dt
     lidar.rotation_y += 200 * time.dt
     model_root.y = math.sin(t * 3) * 0.015
+    animate_legs(robot)
+    for rr in race_robots:
+        animate_legs(rr)
     # سقف دیوارهای ناپایدار چشمک می‌زند
     glow = 0.8 + 0.2 * math.sin(t * 4)
     for cell in UNSTABLE:
