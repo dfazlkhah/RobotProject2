@@ -981,6 +981,31 @@ def paint_cell(cell, mode):
         clear_table()
         info_text.text = (f"Walls: {len(OBSTACLES)}  |  unstable: {len(UNSTABLE)}  |  "
                           f"mud: {len(MUD)}")
+        # ---------- آوار روی خانه‌های گل و لای ----------
+RUBBLE_SCALE = 0.17
+R_CONCRETE = color.hsv(28, 0.15, 0.50)
+rubble_entities = {}
+
+def make_rubble(cell):
+    rnd = random.Random(cell[0] * 100 + cell[1])
+    s = RUBBLE_SCALE * rnd.uniform(0.85, 1.2)
+    pivot = Entity(position=(cell[0], 0.1, cell[1]), rotation_y=rnd.uniform(0, 360))
+    m = Entity(parent=pivot, model='rubble.glb', scale=s, x=0.3136 * s)
+    cube = m.model.find('**/Cube')
+    if not cube.is_empty():
+        cube.remove_node()
+    for n in m.model.find_all_matches('**/heap_medium_mesh'):
+        n.set_color_scale(R_CONCRETE)
+    m.shader = basic_lighting_shader
+    return pivot
+
+def sync_rubble():
+    for cell in list(rubble_entities.keys()):
+        if cell not in MUD:
+            destroy(rubble_entities.pop(cell))
+    for cell in list(MUD):
+        if cell not in rubble_entities:
+            rubble_entities[cell] = make_rubble(cell)
 
 # ---------- حلقه به‌روزرسانی ----------
 def update():
@@ -1013,9 +1038,11 @@ def update():
     goal_marker.rotation_y += 40 * time.dt
     lidar.rotation_y += 200 * time.dt
     model_root.y = math.sin(t * 3) * 0.015
+    sync_rubble()
     animate_legs(robot)
     for rr in race_robots:
         animate_legs(rr)
+        
     # سقف دیوارهای ناپایدار چشمک می‌زند
     glow = 0.8 + 0.2 * math.sin(t * 4)
     for cell in UNSTABLE:
