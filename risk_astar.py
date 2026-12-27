@@ -3,6 +3,7 @@ import time
 import random
 import os
 import statistics
+import math
 from algorithms import NEIGHBORS, in_bounds, rebuild_path, heuristic
 def manhattan(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
@@ -207,6 +208,62 @@ def multi_seed(lams, seeds, n_maps=30, grid_size=15, density=0.2):
               "steps =", round(statistics.mean(steps[lam]), 2),
               "risk =", round(statistics.mean(risks[lam]), 2),
               "+-", round(statistics.stdev(risks[lam]), 2))
+def wall_distance(cell, walls):
+    # فاصله مستقیم (اقلیدسی) خانه تا نزدیک‌ترین دیوار
+    if not walls:
+        return float("inf")
+    return min(math.hypot(cell[0] - w[0], cell[1] - w[1]) for w in walls)
+
+
+def path_clearance(path, walls, cap=5):
+    # فاصله هر خانه‌ی مسیر تا نزدیک‌ترین دیوار (حداکثر cap)
+    dists = [min(wall_distance(c, walls), cap) for c in path]
+    return min(dists), sum(dists) / len(dists)
+
+
+def close_calls(path, walls, limit=1.5):
+    # تعداد خانه‌های مسیر که تقریباً چسبیده به دیوار هستند
+    return sum(1 for c in path if wall_distance(c, walls) <= limit)
+
+
+def safety_experiment(lams, n_maps=30, grid_size=15, density=0.2):
+    start, goal = (0, 0), (grid_size - 1, grid_size - 1)
+    maps = collect_maps(n_maps, grid_size, density)
+    rows = []
+    for lam in lams:
+        steps = risk = min_c = mean_c = calls = 0
+        for walls in maps:
+            risk_map = build_risk_map(walls, grid_size)
+            r = risk_astar(start, goal, walls, grid_size,
+                           risky_walls=walls, lam=lam)
+            path = r["path"]
+            lo, avg = path_clearance(path, walls)
+            steps += len(path) - 1
+            risk += path_risk(path, risk_map)
+            min_c += lo
+            mean_c += avg
+            calls += close_calls(path, walls)
+        n = len(maps)
+        rows.append((lam, steps / n, risk / n, min_c / n, mean_c / n, calls / n))
+    return rows
+
+
+def multi_safety(lams, seeds, n_maps=30, grid_size=15, density=0.2):
+    data = {lam: {"min": [], "mean": [], "calls": []} for lam in lams}
+    for seed in seeds:
+        random.seed(seed)
+        for lam, s, r, lo, avg, calls in safety_experiment(lams, n_maps, grid_size, density):
+            data[lam]["min"].append(lo)
+            data[lam]["mean"].append(avg)
+            data[lam]["calls"].append(calls)
+    for lam in lams:
+        d = data[lam]
+        print("lam =", lam,
+              "| min clearance =", round(statistics.mean(d["min"]), 2),
+              "+-", round(statistics.stdev(d["min"]), 2),
+              "| mean clearance =", round(statistics.mean(d["mean"]), 2),
+              "| close calls =", round(statistics.mean(d["calls"]), 2),
+              "+-", round(statistics.stdev(d["calls"]), 2))
 if __name__ == "__main__":
     walls = {(5, 5)}
     print(cell_risk((5, 6), walls))   # باید 1.0 باشد
